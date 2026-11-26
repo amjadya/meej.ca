@@ -1,3 +1,7 @@
 allowBuilds:
   esbuild: false
   sharp: false
+
+# rehype-katex asks for katex 0.16 but the pages load the 0.19 stylesheet, so render with 0.19 too or fractions lose their bar
+overrides:
+  katex: ^0.19.0

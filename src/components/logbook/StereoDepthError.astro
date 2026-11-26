@@ -1,0 +1,356 @@
+---
+// how a pixel of disparity error turns into depth error for a side by side stereo pair: Z = f B / d, so one pixel
+// moves the depth by Z^2 / (f B). top: the five floor shuttles of 2026-11-21 at their measured depth and sideways
+// position in the rectified left camera's frame, seen down its up axis (which tilts 15 degrees with the rig), to scale
+// except the pixel, which is drawn 10 times wider; around each, the patch one pixel pair cannot tell apart. bottom:
+// the true depth error against depth. f = 1908 px is the court calibration rectified with alpha 1; our baseline is
+// 0.617 m, and the right camera sits that far to the right of the left one.
+const W = 680;
+const H = 516;
+const F = 1908;
+const B0 = 0.617;
+const K = 10;
+const A = { x0: 70, s: 34, cy: 86, top: 46, bot: 222 };
+const P = { x0: 70, x1: 640, y0: 302, y1: 462, zmax: 16, cmax: 60 };
+// name, depth z (m), sideways y to the right of the left camera (m), label nudge along y (px)
+const TOP: [string, number, number][] = [
+	["N1", 5.761, 1.718],
+	["N3", 5.724, -0.31],
+	["F1", 9.727, 2.293],
+	["F3", 14.348, 2.403],
+	["F4", 13.839, -0.729],
+];
+const BOTTOM: [string, number, number, string][] = [
+	["N1, N3", 5.74, -10, "middle"],
+	["F1", 9.73, -10, "middle"],
+	["F4", 13.84, -10, "end"],
+	["F3", 14.35, -10, "start"],
+];
+const ax = (z: number) => A.x0 + z * A.s;
+const ay = (y: number) => A.cy + y * A.s;
+const px = (z: number) => P.x0 + (z / P.zmax) * (P.x1 - P.x0);
+const py = (cm: number) => P.y1 - (cm / P.cmax) * (P.y1 - P.y0);
+const id = `sde${Math.random().toString(36).slice(2, 8)}`;
+const ref = Array.from({ length: 161 }, (_, i) => {
+	const z = (i / 160) * P.zmax;
+	return `${i ? "L" : "M"}${px(z).toFixed(1)} ${Math.max(-1000, py((100 * z * z) / (F * B0))).toFixed(1)}`;
+}).join("");
+const bPct = (b: number) => (b - 0.2) / (1.5 - 0.2);
+const pPct = (p: number) => (p - 0.25) / (3 - 0.25);
+---
+
+<div class="sde not-prose" data-sde data-f={F} data-k={K} data-top={JSON.stringify(TOP)}>
+	<svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Top: the two cameras a baseline apart seen from above, with the five floor shuttles at their measured depth and sideways position, each with the patch that one pixel of disparity cannot separate; the far patches are much longer in depth. Bottom: the depth error from one pixel of disparity error against depth from the cameras, growing with the square of depth, with the five floor shuttles marked.">
+		<defs>
+			<clipPath id={`${id}a`}><rect x={A.x0 - 30} y={A.top} width={W - A.x0} height={A.bot - A.top - 14}></rect></clipPath>
+			<clipPath id={`${id}b`}><rect x={P.x0} y={P.y0 - 4} width={P.x1 - P.x0} height={P.y1 - P.y0 + 4}></rect></clipPath>
+		</defs>
+
+		<text x="16" y="22" class="ttl">from above, to scale except the pixel, which is drawn {K} times wider</text>
+		<text x="16" y="39" class="tk">looking down the cameras' up axis, which tilts 15° with the rig</text>
+		<g clip-path={`url(#${id}a)`}>
+			{TOP.map((_, j) => (
+				<g>
+					<line data-ray={`${j},0`} class="ray"></line>
+					<line data-ray={`${j},1`} class="ray"></line>
+				</g>
+			))}
+			{TOP.map((_, j) => (
+				<polygon data-patch={j} class="patch"></polygon>
+			))}
+		</g>
+		{TOP.map(([name, z, y]) => (
+			<text x={ax(z)} y={ay(y) - 9} class="sm" text-anchor="middle">{name}</text>
+		))}
+		<circle data-cam="0" r="5" class="cam"></circle>
+		<circle data-cam="1" r="5" class="cam"></circle>
+		<text x={ax(0) + 10} y={ay(0) - 8} class="tk">left</text>
+		<text data-rlab x={ax(0) + 10} class="tk">right</text>
+		<path data-brace class="brace"></path>
+		<text data-blab class="key" text-anchor="end">B</text>
+		<line x1={ax(0)} y1={A.bot - 8} x2={ax(16)} y2={A.bot - 8} class="axis"></line>
+		{[0, 5, 10, 15].map((z) => (
+			<g>
+				<line x1={ax(z)} y1={A.bot - 12} x2={ax(z)} y2={A.bot - 4} class="axis"></line>
+				<text x={ax(z)} y={A.bot + 10} class="tk" text-anchor="middle">{z} m</text>
+			</g>
+		))}
+
+		<text x="16" y={P.y0 - 24} class="ttl">depth error, true to scale (f = {F} px)</text>
+		{[0, 20, 40, 60].map((c) => (
+			<g>
+				<line x1={P.x0} y1={py(c)} x2={P.x1} y2={py(c)} class={c ? "grid" : "axis"}></line>
+				<text x={P.x0 - 8} y={py(c) + 4} class="tk" text-anchor="end">{c} cm</text>
+			</g>
+		))}
+		{[0, 5, 10, 15].map((z) => (
+			<text x={px(z)} y={P.y1 + 18} class="tk" text-anchor="middle">{z} m</text>
+		))}
+		<text x={(P.x0 + P.x1) / 2} y={P.y1 + 38} class="sm" text-anchor="middle">depth from the cameras</text>
+		<g clip-path={`url(#${id}b)`}>
+			<path d={ref} class="ref"></path>
+			<path data-curve class="curve"></path>
+		</g>
+		<line x1={P.x0 + 14} y1={P.y0 + 10} x2={P.x0 + 44} y2={P.y0 + 10} class="ref"></line>
+		<text x={P.x0 + 52} y={P.y0 + 14} class="sm">our rig ({B0} m), 1 px</text>
+		<line x1={P.x0 + 14} y1={P.y0 + 30} x2={P.x0 + 44} y2={P.y0 + 30} class="curve"></line>
+		<text x={P.x0 + 52} y={P.y0 + 34} class="sm">the sliders below</text>
+		{BOTTOM.map(([name, z, dy, anc], i) => (
+			<g>
+				<circle data-dot={i} data-z={z} r="4.5" class="dot"></circle>
+				<text data-dlab={i} data-dy={dy} class="sm" text-anchor={anc}>{name}</text>
+			</g>
+		))}
+	</svg>
+	<div class="bar">
+		<span class="name">baseline</span>
+		<span class="track">
+			<input type="range" min="0.2" max="1.5" step="0.01" value={B0} aria-label="baseline" data-b />
+			<span class="tick" style={`--p:${bPct(B0)}`}>ours</span>
+			<span class="tick" style={`--p:${bPct(1)}`}>1 m</span>
+		</span>
+	</div>
+	<div class="bar">
+		<span class="name">disparity error</span>
+		<span class="track">
+			<input type="range" min="0.25" max="3" step="0.05" value="1" aria-label="disparity error in pixels" data-p />
+			<span class="tick" style={`--p:${pPct(1)}`}>1 px</span>
+			<span class="tick" style={`--p:${pPct(2)}`}>2 px</span>
+		</span>
+	</div>
+	<div class="read" data-out></div>
+</div>
+
+<script>
+	// redraws each figure's patches, depth error curve and readout from the two sliders
+	document.querySelectorAll<HTMLElement>("[data-sde]").forEach((root) => {
+		const F = Number(root.dataset.f);
+		const K = Number(root.dataset.k);
+		const TOP: [string, number, number][] = JSON.parse(root.dataset.top!);
+		const A = { x0: 70, s: 34, cy: 86 };
+		const P = { x0: 70, x1: 640, y0: 302, y1: 462, zmax: 16, cmax: 60 };
+		const bs = root.querySelector<HTMLInputElement>("[data-b]")!;
+		const ps = root.querySelector<HTMLInputElement>("[data-p]")!;
+		const out = root.querySelector<HTMLElement>("[data-out]")!;
+		const q = (s: string) => root.querySelector(s)!;
+		const ax = (z: number) => A.x0 + z * A.s;
+		const ay = (y: number) => A.cy + y * A.s;
+		const px = (z: number) => P.x0 + (z / P.zmax) * (P.x1 - P.x0);
+		const py = (cm: number) => P.y1 - (cm / P.cmax) * (P.y1 - P.y0);
+		const n = (v: number) => v.toFixed(1);
+		const cm = (v: number) => (v < 10 ? v.toFixed(1) : v.toFixed(0)) + " cm";
+		// each camera sees the shuttle through one (drawn) pixel: in a rectified camera that is a band of sideways
+		// slope y / z of width p / f around the shuttle's slope. the patch is where the two bands overlap.
+		const patch = (Z: number, Y: number, B: number, h: number) => {
+			const cams = [0, B];
+			const bands = cams.map((c) => [(Y - c) / Z - h, (Y - c) / Z + h]);
+			const pts: [number, number][] = [];
+			for (const sl of bands[0])
+				for (const sr of bands[1]) {
+					// lines y = 0 + z sl and y = B + z sr; ones that never meet in front get cut off past the panel
+					const z = B / (sl - sr);
+					const zz = Number.isFinite(z) && z > 0 ? Math.min(60, z) : 60;
+					pts.push([zz, zz * sl]);
+				}
+			const mz = pts.reduce((s, p) => s + p[0], 0) / 4;
+			const my = pts.reduce((s, p) => s + p[1], 0) / 4;
+			pts.sort((a, b) => Math.atan2(a[1] - my, (a[0] - mz) * 0.02) - Math.atan2(b[1] - my, (b[0] - mz) * 0.02));
+			return pts.map(([z, y]) => `${n(ax(z))},${n(ay(y))}`).join(" ");
+		};
+		const draw = () => {
+			const B = Number(bs.value);
+			const p = Number(ps.value);
+			const dz = (Z: number) => (100 * p * Z * Z) / (F * B);
+			const cams = [0, B];
+			cams.forEach((c, i) => {
+				const cam = q(`[data-cam="${i}"]`);
+				cam.setAttribute("cx", n(ax(0)));
+				cam.setAttribute("cy", n(ay(c)));
+			});
+			TOP.forEach(([, Z, Y], j) => {
+				cams.forEach((c, i) => {
+					const ray = q(`[data-ray="${j},${i}"]`);
+					ray.setAttribute("x1", n(ax(0)));
+					ray.setAttribute("y1", n(ay(c)));
+					ray.setAttribute("x2", n(ax(Z)));
+					ray.setAttribute("y2", n(ay(Y)));
+				});
+				q(`[data-patch="${j}"]`).setAttribute("points", patch(Z, Y, B, (K * p) / (2 * F)));
+			});
+			q("[data-rlab]").setAttribute("y", n(ay(B) + 16));
+			const bx = ax(0) - 12;
+			q("[data-brace]").setAttribute("d", `M${n(bx + 5)} ${n(ay(0))}H${n(bx)}V${n(ay(B))}H${n(bx + 5)}`);
+			const lab = q("[data-blab]");
+			lab.setAttribute("x", n(bx - 6));
+			lab.setAttribute("y", n(ay(B / 2) + 5));
+			const curve = Array.from({ length: 161 }, (_, i) => {
+				const z = (i / 160) * P.zmax;
+				// values above the plot leave through its top edge, where the clip cuts them
+				return `${i ? "L" : "M"}${n(px(z))} ${n(Math.max(-1000, py(dz(z))))}`;
+			}).join("");
+			q("[data-curve]").setAttribute("d", curve);
+			root.querySelectorAll<SVGCircleElement>("[data-dot]").forEach((dot) => {
+				const z = Number(dot.dataset.z);
+				const y = py(dz(z));
+				const shown = dz(z) <= P.cmax ? "1" : "0";
+				dot.setAttribute("opacity", shown);
+				dot.setAttribute("cx", n(px(z)));
+				dot.setAttribute("cy", n(y));
+				const t = q(`[data-dlab="${dot.dataset.dot}"]`) as SVGTextElement;
+				const anc = t.getAttribute("text-anchor");
+				t.setAttribute("x", n(px(z) + (anc === "end" ? -4 : anc === "start" ? 4 : 0)));
+				t.setAttribute("y", n(y + Number(t.dataset.dy)));
+				t.setAttribute("opacity", shown);
+			});
+			out.textContent = `B ${B.toFixed(2)} m, ${p.toFixed(2)} px:  ` + TOP.map(([name, Z]) => `${name} ${cm(dz(Z))}`).join("  ");
+		};
+		bs.addEventListener("input", draw);
+		ps.addEventListener("input", draw);
+		draw();
+	});
+</script>
+
+<style is:global>
+	.sde {
+		background: #fff;
+		border: 1px solid rgba(0, 168, 107, 0.3);
+		padding: 12px 16px 14px;
+	}
+	.sde svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		max-width: 680px;
+		margin: 0 auto;
+	}
+	.sde text {
+		font-family: "Work Sans", sans-serif;
+	}
+	.sde .ttl {
+		font-size: 14px;
+		font-weight: 600;
+		fill: #334155;
+	}
+	.sde .sm {
+		font-size: 13px;
+		fill: #475569;
+	}
+	.sde .tk {
+		font-size: 12px;
+		fill: #64748b;
+	}
+	.sde .key {
+		font-size: 15px;
+		font-weight: 700;
+		fill: #334155;
+	}
+	.sde .axis {
+		stroke: #94a3b8;
+		stroke-width: 1;
+	}
+	.sde .grid {
+		stroke: #e2e8f0;
+		stroke-width: 1;
+	}
+	.sde .ray {
+		stroke: #94a3b8;
+		stroke-width: 1;
+	}
+	.sde .patch {
+		fill: rgba(234, 88, 12, 0.35);
+		stroke: #ea580c;
+		stroke-width: 1.5;
+		stroke-linejoin: round;
+	}
+	.sde .cam {
+		fill: #0891b2;
+		stroke: #fff;
+		stroke-width: 1.5;
+	}
+	.sde .brace {
+		fill: none;
+		stroke: #334155;
+		stroke-width: 1.5;
+	}
+	.sde .curve {
+		fill: none;
+		stroke: #ea580c;
+		stroke-width: 2.5;
+	}
+	.sde .ref {
+		fill: none;
+		stroke: #94a3b8;
+		stroke-width: 1.5;
+		stroke-dasharray: 5 4;
+	}
+	.sde .dot {
+		fill: #ea580c;
+		stroke: #fff;
+		stroke-width: 1.5;
+	}
+	.sde .bar {
+		display: flex;
+		align-items: flex-start;
+		gap: 12px;
+		max-width: 560px;
+		margin: 6px auto 0;
+		font: 600 13px ui-monospace, Menlo, Consolas, monospace;
+		letter-spacing: 0.04em;
+		color: #475569;
+	}
+	.sde .bar .name {
+		flex: 0 0 16ch;
+		line-height: 22px;
+	}
+	.sde .track {
+		position: relative;
+		flex: 1 1 auto;
+		min-width: 0;
+		padding-bottom: 18px;
+	}
+	.sde .track input {
+		display: block;
+		width: 100%;
+		margin: 0;
+		accent-color: #00a86b;
+	}
+	.sde .tick {
+		position: absolute;
+		top: 22px;
+		left: calc(8px + (100% - 16px) * var(--p));
+		transform: translateX(-50%);
+		font-weight: 500;
+		font-size: 12px;
+		color: #64748b;
+	}
+	.sde .tick::before {
+		content: "";
+		position: absolute;
+		left: 50%;
+		top: -6px;
+		width: 1px;
+		height: 5px;
+		background: #94a3b8;
+	}
+	.sde .read {
+		max-width: 560px;
+		min-height: 1.6em;
+		margin: 4px auto 0;
+		font: 500 13px ui-monospace, Menlo, Consolas, monospace;
+		color: #334155;
+		text-align: left;
+		white-space: pre-wrap;
+	}
+	@media (max-width: 560px) {
+		.sde {
+			margin-left: -32px;
+			margin-right: -32px;
+			border-left: 0;
+			border-right: 0;
+			padding: 10px 8px 12px;
+		}
+		.sde .bar .name {
+			flex-basis: 9ch;
+		}
+	}
+</style>

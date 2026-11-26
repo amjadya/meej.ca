@@ -2,10 +2,22 @@
 // top view of a badminton court to bwf dimensions, with the half court each side plays in shaded:
 // centre line to doubles sideline (3.05 m) by net to baseline (6.70 m), the robot on one side, the player on the other.
 // with start, it also marks the spot every simulated shot starts from: 1 m inside my baseline, centred in my half court.
+// with origin, it labels the court frame's origin; with shuttles, it marks where shuttles stood for the floor frame on
+// 2026-11-21 (court x, z in metres; N2 stood below the left camera's view, so it is drawn hollow).
 interface Props {
 	start?: boolean;
+	origin?: boolean;
+	shuttles?: boolean;
 }
-const { start = false } = Astro.props;
+const { start = false, origin = false, shuttles = false } = Astro.props;
+const SPOTS: [string, number, number, boolean][] = [
+	["N1", 0.46, 4.72, true],
+	["N2", 0.46, 3.72, false],
+	["N3", 2.46, 4.72, true],
+	["F1", 0.0, 8.68, true],
+	["F3", 0.0, 13.4, true],
+	["F4", 3.05, 13.4, true],
+];
 import CourtAxes from "./CourtAxes.astro";
 const L = 13.4;
 const Wd = 6.1;
@@ -56,6 +68,18 @@ const half = Wd / 2;
 				<text x={X(L - 1)} y={Y(mid + half / 2) - 12} class="sm" text-anchor="middle">start</text>
 			</g>
 		)}
+		{origin && (
+			<g>
+				<circle cx={X(0)} cy={Y(Wd)} r="4" class="org"></circle>
+				<text x={X(0) - 8} y={Y(Wd) + 46} class="sm" text-anchor="end">(0, 0, 0)</text>
+			</g>
+		)}
+		{shuttles && SPOTS.map(([name, x, z, seen]) => (
+			<g>
+				<circle cx={X(z)} cy={Y(Wd - x)} r="6" class={seen ? "sh" : "sh off"}></circle>
+				<text x={seen ? X(z) : X(z) + 4} y={Y(Wd - x) - 11} class="sm" text-anchor={seen ? "middle" : "end"}>{seen ? name : `${name} (out of view)`}</text>
+			</g>
+		))}
 		<path d={`M${X(0) - 20} ${Y(0)}V${Y(Wd)}`} class="dim"></path>
 		<text x={X(0) - 26} y={Y(mid) + 5} class="sm" text-anchor="end">6.10 m</text>
 	</svg>
@@ -99,6 +123,18 @@ const half = Wd / 2;
 		fill: #d97706;
 		stroke: #fff;
 		stroke-width: 2;
+	}
+	.cta .sh {
+		fill: #eab308;
+		stroke: #1e293b;
+		stroke-width: 1.5;
+	}
+	.cta .sh.off {
+		fill: #fff;
+		stroke-dasharray: 3 2;
+	}
+	.cta .org {
+		fill: #1e293b;
 	}
 	.cta .tag {
 		font: 600 16px "Work Sans", sans-serif;
