@@ -8,7 +8,7 @@ interface Props {
 const { n, caption } = Astro.props;
 ---
 
-<figure class="lbfig not-prose">
+<figure class="lbfig not-prose" id={`fig-${n}`}>
 	<slot />
 	<figcaption><span class="num">Figure {n}.</span> {caption}</figcaption>
 </figure>
