@@ -1,0 +1,108 @@
+---
+title: Troubleshooting the ESP32-S3
+date: 2026-12-08
+summary: "Exploring why our microcontroller blew up. Used a thermal camera and found the official schematic! Last updated Dec 9."
+tags: [troubleshooting]
+draft: false
+---
+
+import Figure from "../../../components/logbook/Figure.astro";
+import { Image } from "astro:assets";
+import esp32ThermalHotRegion from "../../../assets/logbook/aerodesign/esp32-thermal-hot-region.png";
+import esp32HotRegionCaps from "../../../assets/logbook/aerodesign/esp32-hot-region-caps.png";
+import esp32CrackedLdo from "../../../assets/logbook/aerodesign/esp32-cracked-ldo.png";
+import esp32KicadHotRegion from "../../../assets/logbook/aerodesign/esp32-kicad-hot-region.png";
+import esp32KicadFourPartsSelected from "../../../assets/logbook/aerodesign/esp32-kicad-four-parts-selected.png";
+import esp32KicadSchematicFourParts from "../../../assets/logbook/aerodesign/esp32-kicad-schematic-four-parts.png";
+import esp32KicadFourPartsRatings from "../../../assets/logbook/aerodesign/esp32-kicad-four-parts-ratings.png";
+
+## What I'm trying to achieve
+
+Figure out what blew up our last one so we do not repeat the same mistake.
+
+## Driving questions
+
+- Can we find the schematic for this part?
+- Did the LDO short?
+- What causes an MCU to blow up?
+
+## What we did
+
+We sprayed the ESP32 with alcohol and then pumped 5V at 1A to ground using an external PSU to see what would heat up first. We found out the LDO evaporated the alcohol first, and confirmed it was hot with a touch test... (lol). Here is a picture of it from my phone camera.
+
+<Figure n={1} caption="Cracked LDO on the ESP32 we have, it ran hot first when we shorted the unit.">
+  <Image src={esp32CrackedLdo} alt="Close-up of the ESP32 board near the USB connector, with the LDO circled in green between the PWR and RST labels." />
+</Figure>
+
+A few days later I realised that this test tells us NOTHING!! The LDO, when doing its job, ought to reduce the 5V to 3V3 as heat... and will do this even with a fully normal board.
+
+## Thermal camera
+
+I realised at the Project Lab we have a thermal camera, which I borrowed. I had the thought to power the ESP32 off 3V3 instead, and now, if anything heats up, it implies something fused up or blew out and is shorting the 3V3 to ground.
+
+After a few seconds at 1A, it was clear this region of the ESP32 was getting hotter.
+
+<Figure n={2} caption="General region of the ESP32 getting hot!">
+  <Image src={esp32ThermalHotRegion} alt="Two thermal camera images of the ESP32 board, with the warm region circled in green near one end of the board." />
+</Figure>
+
+Tracing closely in real life, I attribute the heat to one or all of these caps.
+
+<Figure n={3} caption="A collection of capacitors in the region getting hot.">
+  <Image src={esp32HotRegionCaps} alt="Macro photo of small surface mount parts beside the corner of the ESP32 chip, next to pins 02 to 05." />
+</Figure>
+
+I found out this particular ESP32-S3 we have comes from <a href="https://oshwhub.com/li-chuang-kai-fa-ban" target="_blank" rel="noopener noreferrer">this designer</a> (JLC's open-hardware dev-board team), and they posted the entire PCB for download <a href="https://pro.lceda.cn/editor#id=cb10375b0d69471d84e3fddf1a950a81,tab=*ae7082a4ae0f43beadca291c9d704189" target="_blank" rel="noopener noreferrer">here</a>.
+
+## The PCB and the schematic
+
+I imported the PCB to KiCad and found this region of parts, which corresponds to the macro image I took earlier.
+
+<Figure n={4} caption="The region of parts in KiCad that corresponds to the macro image.">
+  <Image src={esp32KicadHotRegion} alt="KiCad PCB editor zoomed in beside the ESP32-S3's corner, showing small part pads labelled 3V3 and GND next to the GPIO02 and GPIO03 traces." />
+</Figure>
+
+Selecting each of these, I can get their part number:
+
+<Figure n={5} caption="All four parts selected.">
+  <Image src={esp32KicadFourPartsSelected} alt="Four KiCad screenshots in a grid, each with one part highlighted and its properties panel showing the reference C47, C50, C19 and L4." />
+</Figure>
+
+I found three capacitors (C47, C50 and C19) and one inductor.
+
+I searched for those part numbers in the schematic and found them here:
+
+<Figure n={6} caption="C47, C50, C19 and L4 in the schematic.">
+  <Image src={esp32KicadSchematicFourParts} alt="KiCad schematic showing 3V3 feeding C47 10uF, C50 1uF and C19 100nF to GND, then L4 2nH into pins 2 and 3 (VDD3P3) of the ESP32-S3, U3." />
+</Figure>
+
+Double-clicking on each and scrolling down to the "LCSC Part Name" field, I was able to find what each part is rated for.
+
+<Figure n={7} caption="The LCSC Part Name field for each of the four parts.">
+  <Image src={esp32KicadFourPartsRatings} alt="Four KiCad symbol property tables stacked, for C47, C50, C19 and L4, each showing the manufacturer, supplier part, LCSC Part Name and library part number." />
+</Figure>
+
+This gives me:
+
+| Part | Part number | Spec | Rating |
+| --- | --- | --- | --- |
+| C47 | GRM155R61A106ME44D | 10 µF ±20% | 10 V |
+| C50 | CL05A105KP5NNNC | 1 µF ±10% | 10 V |
+| C19 | GRM155R71H104KE14D | 100 nF ±10% | 50 V |
+| L4 | MLG1005S2N0BT000 | 2 nH ±0.1 nH | Inductor |
+
+Looking back at the schematic (<a href="#fig-6">Figure 6</a> above), I can see that the inductor would not have been able to short on its own, and the capacitors are rated for upwards of 10 V (our battery can at max supply 8.4 V)... so why did the thermal camera suggest the issue was here?
+
+## Conclusion
+
+I was not able to find the exact cause, but I am fairly sure it was not any of:
+
+- the caps
+- the inductor
+- the LDO
+
+The thermal camera suggests the short is somewhere in the region of pins 2 and 3 on the ESP32-S3 schematic... but where those pins go and why they might have shorted I was not able to diagnose yet.
+
+## Next
+
+- Assembling another version of the payload with much cleaner wiring!
